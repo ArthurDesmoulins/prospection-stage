@@ -1,0 +1,13 @@
+{
+  "name": "prospection-stage",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Trouver des entreprises françaises (web, graphisme, vidéo) et leur envoyer une candidature avec CV",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "nodemailer": "^6.10.1"
+  }
+}

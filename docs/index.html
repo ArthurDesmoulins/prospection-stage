@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prospection stage</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #fff; --ink: #1d1c1a; --muted: #6b6860; --line: #e3e0d8;
+    --accent: #2f5bea; --accent-ink: #fff; --ok: #1f7a4d; --warn: #b26a00; --err: #b3261e;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 24px; padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
+  nav { display: flex; gap: 4px; }
+  nav button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font: inherit; color: var(--muted); }
+  nav button.on { background: var(--ink); color: #fff; }
+  .counter { margin-left: auto; color: var(--muted); font-size: 13px; }
+  main { padding: 24px; max-width: 1400px; margin: 0 auto; }
+  section { display: none; } section.on { display: block; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; } .card p.hint { margin: 0 0 14px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; user-select: none; }
+  .chip input { margin: 0; } .chip:has(input:checked) { border-color: var(--accent); background: #eef2fe; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input[type=text], input[type=email], input[type=password], input[type=number], textarea, select {
+    font: inherit; color: var(--ink); padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
+  textarea { width: 100%; min-height: 300px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .check { display: flex; gap: 6px; align-items: center; color: var(--ink); font-size: 13px; }
+  .b { display: inline-block; text-decoration: none; color: inherit; font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .b:hover { border-color: #c9c5bb; }
+  .b.p { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.d { color: var(--err); }
+  button:disabled { opacity: .5; cursor: default; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 6px; }
+  .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .muted { color: var(--muted); } .err { color: var(--err); } .okc { color: var(--ok); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .toolbar input[type=text] { min-width: 220px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: #faf9f6; }
+  td input[type=text], td input[type=email] { width: 100%; min-width: 140px; padding: 5px 7px; }
+  td .sub { font-size: 12px; color: var(--muted); }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .pill.a_contacter { background: #eee; } .pill.envoye { background: #e3f4ea; color: var(--ok); }
+  .pill.erreur { background: #fbe4e2; color: var(--err); } .pill.ignore { background: #f3efe5; color: var(--muted); }
+  .iconbtn { border: 0; background: none; cursor: pointer; padding: 4px 6px; border-radius: 6px; font-size: 13px; color: var(--accent); white-space: nowrap; }
+  .iconbtn:hover { background: #eef2fe; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .grid2 > .card { min-width: 0; }
+  @media (max-width: 1000px) { .grid2 { grid-template-columns: 1fr; } }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .fields input { width: 100%; }
+  pre.preview { white-space: pre-wrap; background: #faf9f6; border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 0; font: inherit; min-height: 300px; }
+  .vars code { background: #f0eee8; padding: 1px 5px; border-radius: 4px; font-size: 12px; cursor: pointer; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.on { opacity: 1; }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+  body.static .srv-only { display: none !important; }
+  body:not(.static) .static-only { display: none !important; }
+  .gm-row { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .gm-row .grow { flex: 1; min-width: 0; }
+  .notice { background: #fff8e6; border: 1px solid #f0dca8; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Prospection stage</h1>
+  <nav id="tabs">
+    <button data-t="search" class="on">1. Recherche</button>
+    <button data-t="list">2. Entreprises</button>
+    <button data-t="mail">3. Mail &amp; CV</button>
+    <button data-t="send">4. Envoi</button>
+  </nav>
+  <div class="counter" id="counter"></div>
+</header>
+
+<main>
+<div class="notice static-only">🌐 <b>Version en ligne</b> : tes données restent dans ce navigateur. Elle ne peut pas récupérer les e-mails sur les sites ni envoyer les mails toute seule : l'envoi se fait en un clic via Gmail. Pour l'envoi automatique avec le CV joint, utilise la <a href="https://github.com/ArthurDesmoulins/prospection-stage#readme" target="_blank" rel="noopener">version locale</a>.</div>
+<!-- ============================ RECHERCHE -->
+<section id="search" class="on">
+  <div class="card">
+    <h2>Mots-clés dans le nom de l'entreprise</h2>
+    <p class="hint">Source : annuaire officiel des entreprises (API recherche-entreprises.api.gouv.fr). Seules les entreprises actives dont le <b>nom</b> contient le mot-clé sont gardées.</p>
+    <div class="chips" id="presets"></div>
+    <div class="row">
+      <label class="f">Autres mots-clés (séparés par des virgules)
+        <input type="text" id="customKw" placeholder="ex : studio créatif, webdesign" size="40"></label>
+      <label class="f">Département (optionnel)
+        <input type="text" id="dept" placeholder="ex : 75, 69, 33" size="10"></label>
+    </div>
+    <div class="row" style="margin-top:14px; gap:20px">
+      <label class="check"><input type="checkbox" id="excludeEI" checked> Exclure les entrepreneurs individuels (freelances seuls, rarement en mesure d'accueillir un stagiaire)</label>
+      <label class="check"><input type="checkbox" id="onlyCreative"> Seulement les activités créatives / numériques (code NAF)</label>
+      <label class="check"><input type="checkbox" id="excludeOpp" checked> Exclure les entreprises opposées à la prospection</label>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="b p" id="btnSearch">Lancer la recherche</button>
+      <button class="b d" id="btnStopSearch" disabled>Arrêter</button>
+    </div>
+    <div id="jobBox" style="display:none">
+      <div class="progress"><div id="jobBar"></div></div>
+      <div id="jobText" class="muted"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ LISTE -->
+<section id="list">
+  <div class="notice srv-only">L'annuaire officiel ne donne pas les e-mails. Pour chaque entreprise : <b>🔎 Chercher</b> ouvre une recherche Google ; colle le site dans la colonne Site puis clique <b>✉ Trouver</b> pour récupérer automatiquement l'e-mail de contact sur le site. Tu peux aussi taper l'e-mail directement.</div>
+  <div class="notice static-only">L'annuaire officiel ne donne pas les e-mails. Pour chaque entreprise : <b>🔎 Chercher</b> ouvre une recherche Google ; trouve l'e-mail de contact sur son site et colle-le dans la colonne E-mail.</div>
+  <div class="toolbar">
+    <input type="text" id="filterText" placeholder="Filtrer (nom, ville, activité…)">
+    <select id="filterStatus">
+      <option value="">Tous les statuts</option>
+      <option value="a_contacter">À contacter</option>
+      <option value="envoye">Envoyé</option>
+      <option value="erreur">Erreur</option>
+      <option value="ignore">Ignoré</option>
+    </select>
+    <select id="filterEmail">
+      <option value="">Avec ou sans e-mail</option>
+      <option value="with">Avec e-mail</option>
+      <option value="without">Sans e-mail</option>
+      <option value="site_noemail">Site renseigné, sans e-mail</option>
+    </select>
+    <select id="filterKw"><option value="">Tous les mots-clés</option></select>
+    <span class="muted" id="listCount"></span>
+    <span style="flex:1"></span>
+    <button class="b srv-only" id="btnFindAll">✉ Trouver les e-mails (sites renseignés)</button>
+    <button class="b" id="btnIgnore">Ignorer la sélection</button>
+    <button class="b d" id="btnDelete">Supprimer la sélection</button>
+    <a class="b" href="/api/export" id="btnExport" style="text-decoration:none;color:inherit;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:#fff" download="entreprises.csv">Exporter CSV</a>
+  </div>
+  <table>
+    <thead><tr>
+      <th style="width:28px"><input type="checkbox" id="selAll" title="Tout sélectionner (page filtrée)"></th>
+      <th>Entreprise</th><th>Ville</th><th>Activité</th><th style="width:18%">Site</th><th style="width:20%">E-mail</th><th>Note perso</th><th>Statut</th><th></th>
+    </tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div class="pager"><button class="b" id="prev">‹</button><span id="pageInfo" class="muted"></span><button class="b" id="next">›</button></div>
+</section>
+
+<!-- ============================ MAIL & CV -->
+<section id="mail">
+  <div class="card">
+    <h2>Tes informations</h2>
+    <p class="hint">Utilisées dans le modèle de mail.</p>
+    <div class="fields">
+      <label class="f">Prénom<input type="text" data-c="prenom"></label>
+      <label class="f">Nom<input type="text" data-c="nom"></label>
+      <label class="f">Formation<input type="text" data-c="formation"></label>
+      <label class="f">Date de début<input type="text" data-c="date_debut"></label>
+      <label class="f">Durée<input type="text" data-c="duree"></label>
+      <label class="f">Téléphone<input type="text" data-c="telephone"></label>
+      <label class="f">Portfolio (lien)<input type="text" data-c="portfolio"></label>
+      <label class="f">Lien vers ton CV (optionnel)<input type="text" data-c="cv_lien" placeholder="lien Google Drive…"></label>
+    </div>
+  </div>
+
+  <div class="card srv-only">
+    <h2>CV en pièce jointe</h2>
+    <p class="hint">Joint automatiquement à chaque mail.</p>
+    <div class="row"><input type="file" id="cvFile" accept=".pdf,.doc,.docx"><span id="cvInfo" class="muted"></span></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Modèle de mail</h2>
+      <p class="hint vars">Variables (clic pour insérer) : <code>{entreprise}</code> <code>{ville}</code> <code>{activite}</code> <code>{note}</code> <code>{prenom}</code> <code>{nom}</code> <code>{formation}</code> <code>{date_debut}</code> <code>{duree}</code> <code>{telephone}</code> <code>{portfolio}</code> <code>{cv_lien}</code></p>
+      <label class="f">Objet<input type="text" id="tplSubject" style="width:100%"></label>
+      <label class="f" style="margin-top:10px">Message<textarea id="tplBody"></textarea></label>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Astuce : la colonne « Note perso » de l'onglet Entreprises remplit <code>{note}</code>, pour ajouter une phrase spécifique à chaque entreprise (un projet que tu as aimé, etc.).</p>
+    </div>
+    <div class="card">
+      <h2>Aperçu</h2>
+      <div class="row" style="margin-bottom:10px"><select id="previewCompany" style="max-width:100%"></select></div>
+      <div id="prevSubject" style="font-weight:600;margin-bottom:8px"></div>
+      <pre class="preview" id="prevBody"></pre>
+    </div>
+  </div>
+
+  <div class="card srv-only">
+    <h2>Compte d'envoi (SMTP)</h2>
+    <p class="hint">Avec Gmail : active la validation en deux étapes, puis crée un <b>mot de passe d'application</b> sur <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> et colle-le ici (pas ton vrai mot de passe). Il est stocké uniquement sur ton ordinateur.</p>
+    <div class="fields">
+      <label class="f">Ton adresse e-mail<input type="email" data-c="smtpUser" placeholder="toi@gmail.com"></label>
+      <label class="f">Mot de passe d'application<input type="password" data-c="smtpPass" id="smtpPass" autocomplete="new-password"></label>
+      <label class="f">Nom affiché<input type="text" data-c="fromName" placeholder="Prénom Nom"></label>
+      <label class="f">Serveur SMTP<input type="text" data-c="smtpHost"></label>
+      <label class="f">Port<input type="number" data-c="smtpPort"></label>
+      <label class="f check" style="flex-direction:row;align-items:center;margin-top:20px"><input type="checkbox" data-c="smtpSecure"> Connexion SSL (port 465)</label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="b p" id="btnSaveCfg">Enregistrer</button>
+      <button class="b" id="btnTest">M'envoyer un mail de test</button>
+      <span id="cfgMsg" class="muted"></span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ ENVOI -->
+<section id="send">
+  <div class="card static-only">
+    <h2>Envoyer depuis Gmail</h2>
+    <p class="hint">Voici les entreprises <b>sélectionnées</b> dans l'onglet Entreprises qui ont un e-mail. « Ouvrir dans Gmail » ouvre le mail déjà rempli : <b>ajoute ton CV en pièce jointe</b> (ou mets <code>{cv_lien}</code> dans le modèle), puis envoie. L'entreprise passe alors en « Envoyé ».</p>
+    <div id="gmailList"></div>
+  </div>
+  <div class="card srv-only">
+    <h2>Envoyer les candidatures</h2>
+    <p class="hint">Envoie aux entreprises <b>sélectionnées</b> dans l'onglet Entreprises qui ont un e-mail et n'ont pas encore été contactées. Les mails partent un par un, avec une pause entre chaque, pour ne pas être classés en spam.</p>
+    <div class="fields" style="max-width:600px">
+      <label class="f">Pause entre deux mails (secondes)<input type="number" data-c="delaySec" min="10"></label>
+      <label class="f">Maximum par jour<input type="number" data-c="dailyMax" min="1"></label>
+    </div>
+    <div style="margin:16px 0" id="sendSummary"></div>
+    <div class="row">
+      <button class="b p" id="btnSend">Envoyer</button>
+      <button class="b d" id="btnStopSend" disabled>Arrêter</button>
+    </div>
+    <div id="sendBox" style="display:none">
+      <div class="progress"><div id="sendBar"></div></div>
+      <div id="sendText" class="muted"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Conseils</h2>
+    <ul class="muted" style="margin:0;padding-left:18px">
+      <li>Envoie-toi d'abord un mail de test, et vérifie l'objet, le texte et le CV.</li>
+      <li>Commence par 20 à 40 mails par jour : Gmail bloque les envois massifs.</li>
+      <li>Une « Note perso » d'une phrase par entreprise augmente nettement le taux de réponse.</li>
+      <li>Relance au bout de 7 à 10 jours les entreprises qui n'ont pas répondu.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="core.js"></script>
+<script>
+const PRESETS = [
+  ['développement web', true], ['agence web', true], ['création graphique', true], ['design graphique', true],
+  ['graphisme', true], ['studio graphique', false], ['graphiste', false], ['montage vidéo', true], ['production vidéo', true],
+  ['webdesign', false], ['web', false], ['motion design', false], ['audiovisuel', false], ['vidéo', false], ['communication visuelle', false],
+];
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let S = { companies: [], config: {}, template: {} };
+let selected = new Set();
+let page = 0; const PER = 50;
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 3200); }
+// ---------- mode en ligne (GitHub Pages) : tout se passe dans le navigateur
+let STATIC = false;
+const LS_KEY = 'prospection-stage-v1';
+let L = null;
+const ljob = { running: false, stop: false, keyword: '', page: 0, pages: 0, found: 0, added: 0, scanned: 0, error: null };
+const lsender = { running: false, done: 0, total: 0 };
+function lload() {
+  try { L = JSON.parse(localStorage.getItem(LS_KEY)); } catch {}
+  L = L || {}; L.companies = L.companies || {};
+  L.config = { ...Core.DEFAULT_CONFIG, ...(L.config || {}) }; L.template = L.template || { ...Core.DEFAULT_TEMPLATE };
+}
+let lsaveT; function lsave() { clearTimeout(lsaveT); lsaveT = setTimeout(() => localStorage.setItem(LS_KEY, JSON.stringify(L)), 100); }
+const EXAMPLE = { nomAffiche: 'Studio Exemple', ville: 'Lyon', activite: 'Design', note: '' };
+async function local(path, b) {
+  switch (path) {
+    case '/api/state': return { companies: Object.values(L.companies), config: L.config, template: L.template, cv: null, job: ljob, sender: lsender, sentToday: 0 };
+    case '/api/status': return { job: ljob, sender: lsender, sentToday: 0 };
+    case '/api/search': {
+      if (ljob.running) throw new Error('Une recherche est déjà en cours.');
+      const keywords = [...new Set((b.keywords || []).map((k) => k.trim()).filter(Boolean))];
+      if (!keywords.length) throw new Error('Choisis au moins un mot-clé.');
+      Core.runSearch({ keywords, departement: (b.departement || '').trim(), excludeEI: !!b.excludeEI, excludeOpposition: b.excludeOpposition !== false, onlyCreative: !!b.onlyCreative }, L.companies, ljob, lsave);
+      return { ok: true };
+    }
+    case '/api/search/stop': ljob.stop = true; return { ok: true };
+    case '/api/company': {
+      const c = L.companies[b.siren]; if (!c) throw new Error('Entreprise inconnue');
+      for (const k of ['email', 'site', 'note', 'nomAffiche', 'statut', 'envoiDate']) if (k in b) c[k] = String(b[k]).trim();
+      lsave(); return c;
+    }
+    case '/api/companies/delete': for (const s of b.sirens || []) delete L.companies[s]; lsave(); return { ok: true };
+    case '/api/config':
+      for (const k of Object.keys(Core.DEFAULT_CONFIG)) if (k in b) L.config[k] = typeof Core.DEFAULT_CONFIG[k] === 'number' ? Number(b[k]) : typeof Core.DEFAULT_CONFIG[k] === 'boolean' ? !!b[k] : String(b[k]).trim();
+      lsave(); return L.config;
+    case '/api/template': L.template = { subject: String(b.subject || ''), body: String(b.body || '') }; lsave(); return L.template;
+    case '/api/preview': { const c = L.companies[b.siren] || EXAMPLE; return { subject: Core.fill(L.template.subject, c, L.config), body: Core.fill(L.template.body, c, L.config) }; }
+    default: throw new Error('Indisponible dans la version en ligne.');
+  }
+}
+async function detectMode() {
+  try {
+    const r = await fetch('/api/state');
+    STATIC = !(r.ok && (r.headers.get('content-type') || '').includes('json'));
+  } catch { STATIC = true; }
+  if (STATIC) { lload(); document.body.classList.add('static'); }
+}
+function gmailUrl(c) {
+  const su = Core.fill(L.template.subject, c, L.config), body = Core.fill(L.template.body, c, L.config);
+  return 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(c.email) + '&su=' + encodeURIComponent(su) + '&body=' + encodeURIComponent(body);
+}
+function renderGmailList() {
+  if (!STATIC) return;
+  const list = [...selected].map((s) => S.companies.find((c) => c.siren === s)).filter((c) => c && c.email);
+  $('#gmailList').innerHTML = list.length ? list.map((c) => `
+    <div class="gm-row" data-s="${c.siren}">
+      <div class="grow"><b>${esc(c.nomAffiche)}</b> <span class="muted">— ${esc(c.ville)} · ${esc(c.email)}</span></div>
+      <span class="pill ${c.statut}">${STATUT[c.statut] || c.statut}</span>
+      <a class="b p gm-open" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(gmailUrl(c))}">Ouvrir dans Gmail</a>
+    </div>`).join('') : '<p class="muted">Sélectionne des entreprises qui ont un e-mail dans l’onglet 2.</p>';
+}
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest('.gm-open'); if (!a) return;
+  const siren = a.closest('.gm-row').dataset.s;
+  const c = await api('/api/company', { siren, statut: 'envoye', envoiDate: new Date().toISOString() });
+  Object.assign(S.companies.find((x) => x.siren === siren), c);
+  renderGmailList(); renderList();
+});
+
+async function api(path, body) {
+  if (STATIC) return local(path, body === undefined ? {} : JSON.parse(JSON.stringify(body)));
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+// ---------- onglets
+$$('#tabs button').forEach((b) => b.onclick = () => {
+  $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $$('main section').forEach((s) => s.classList.toggle('on', s.id === b.dataset.t));
+  if (b.dataset.t === 'mail') refreshPreview();
+  if (b.dataset.t === 'send') { renderSendSummary(); renderGmailList(); }
+});
+
+// ---------- recherche
+$('#presets').innerHTML = PRESETS.map(([k, on]) => `<label class="chip"><input type="checkbox" value="${esc(k)}" ${on ? 'checked' : ''}>${esc(k)}</label>`).join('');
+$('#btnSearch').onclick = async () => {
+  const keywords = [...$$('#presets input:checked').map((i) => i.value), ...$('#customKw').value.split(',').map((s) => s.trim()).filter(Boolean)];
+  try {
+    await api('/api/search', { keywords, departement: $('#dept').value, excludeEI: $('#excludeEI').checked, onlyCreative: $('#onlyCreative').checked, excludeOpposition: $('#excludeOpp').checked });
+    poll();
+  } catch (e) { toast(e.message); }
+};
+$('#btnStopSearch').onclick = () => api('/api/search/stop', {});
+
+// ---------- état / polling
+async function load() {
+  S = await api('/api/state');
+  fillConfig(); renderKwFilter(); renderList(); renderJob(S.job); renderSender(S.sender, S.sentToday);
+  $('#tplSubject').value = S.template.subject; $('#tplBody').value = S.template.body;
+  $('#cvInfo').textContent = S.cv ? `✓ ${S.cv.name} (${Math.round(S.cv.size / 1024)} Ko)` : 'Aucun CV pour l’instant';
+}
+let pollTimer = null;
+async function poll() {
+  clearTimeout(pollTimer);
+  const st = await api('/api/status');
+  renderJob(st.job); renderSender(st.sender, st.sentToday);
+  if (st.job.running || st.sender.running) {
+    // rafraîchir la liste périodiquement
+    const s2 = await api('/api/state'); S.companies = s2.companies; renderKwFilter(); renderList();
+    pollTimer = setTimeout(poll, 1500);
+  } else {
+    const s2 = await api('/api/state'); S.companies = s2.companies; renderKwFilter(); renderList();
+  }
+}
+
+function renderJob(j) {
+  const show = j.running || j.scanned > 0;
+  $('#jobBox').style.display = show ? '' : 'none';
+  $('#btnSearch').disabled = j.running; $('#btnStopSearch').disabled = !j.running;
+  $('#jobBar').style.width = j.pages ? (100 * j.page / j.pages) + '%' : '0';
+  $('#jobText').innerHTML = (j.running ? `Recherche « ${esc(j.keyword)} » — page ${j.page}/${j.pages}. ` : 'Recherche terminée. ')
+    + `${j.found} entreprises correspondantes, <b>${j.added} nouvelles</b> ajoutées.`
+    + (j.error ? ` <span class="err">Erreur : ${esc(j.error)}</span>` : '');
+}
+
+// ---------- liste
+function companyMatches(c) {
+  const t = $('#filterText').value.trim().toLowerCase();
+  if (t && !`${c.nomAffiche} ${c.nom} ${c.ville} ${c.activite} ${c.cp}`.toLowerCase().includes(t)) return false;
+  const st = $('#filterStatus').value; if (st && c.statut !== st) return false;
+  const em = $('#filterEmail').value;
+  if (em === 'with' && !c.email) return false;
+  if (em === 'without' && c.email) return false;
+  if (em === 'site_noemail' && (!c.site || c.email)) return false;
+  const kw = $('#filterKw').value; if (kw && !c.motsCles.includes(kw)) return false;
+  return true;
+}
+function filtered() { return S.companies.filter(companyMatches).sort((a, b) => a.nomAffiche.localeCompare(b.nomAffiche)); }
+function renderKwFilter() {
+  const cur = $('#filterKw').value;
+  const kws = [...new Set(S.companies.flatMap((c) => c.motsCles))].sort();
+  $('#filterKw').innerHTML = '<option value="">Tous les mots-clés</option>' + kws.map((k) => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
+}
+const STATUT = { a_contacter: 'À contacter', envoye: 'Envoyé', erreur: 'Erreur', ignore: 'Ignoré' };
+function renderList() {
+  const list = filtered();
+  const pages = Math.max(1, Math.ceil(list.length / PER));
+  page = Math.min(page, pages - 1);
+  const rows = list.slice(page * PER, page * PER + PER);
+  // ne pas écraser un champ en cours de saisie
+  const active = document.activeElement;
+  if (active && active.closest && active.closest('#tbody') && active.tagName === 'INPUT' && active.type !== 'checkbox') return;
+  $('#tbody').innerHTML = rows.map((c) => `
+    <tr data-s="${c.siren}">
+      <td><input type="checkbox" class="sel" ${selected.has(c.siren) ? 'checked' : ''}></td>
+      <td><b>${esc(c.nomAffiche)}</b><div class="sub">${esc(c.nom)} · SIREN ${c.siren}</div></td>
+      <td>${esc(c.ville)}<div class="sub">${esc(c.cp)}</div></td>
+      <td>${esc(c.activite)}<div class="sub">${esc(c.motsCles.join(', '))}</div></td>
+      <td><input type="text" data-f="site" value="${esc(c.site)}" placeholder="site.fr"></td>
+      <td><input type="email" data-f="email" value="${esc(c.email)}" placeholder="contact@…"></td>
+      <td><input type="text" data-f="note" value="${esc(c.note)}" placeholder="Phrase perso (optionnel)"></td>
+      <td><span class="pill ${c.statut}" title="${esc(c.erreur || c.envoiDate || '')}">${STATUT[c.statut] || c.statut}</span></td>
+      <td style="white-space:nowrap">
+        <a class="iconbtn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(c.nomAffiche + ' ' + c.ville + ' site officiel')}">🔎 Chercher</a>
+        <button class="iconbtn srv-only" data-a="find">✉ Trouver</button>
+      </td>
+    </tr>`).join('') || `<tr><td colspan="9" class="muted" style="padding:24px;text-align:center">Aucune entreprise. Lance une recherche dans l'onglet 1.</td></tr>`;
+  $('#listCount').textContent = `${list.length} affichées · ${selected.size} sélectionnées`;
+  $('#pageInfo').textContent = `Page ${page + 1} / ${pages}`;
+  $('#selAll').checked = list.length > 0 && list.every((c) => selected.has(c.siren));
+  const sent = S.companies.filter((c) => c.statut === 'envoye').length;
+  const withMail = S.companies.filter((c) => c.email).length;
+  $('#counter').textContent = `${S.companies.length} entreprises · ${withMail} avec e-mail · ${sent} contactées`;
+}
+['#filterText', '#filterStatus', '#filterEmail', '#filterKw'].forEach((s) => $(s).addEventListener('input', () => { page = 0; renderList(); }));
+$('#prev').onclick = () => { page = Math.max(0, page - 1); renderList(); };
+$('#next').onclick = () => { page++; renderList(); };
+$('#selAll').onchange = (e) => { filtered().forEach((c) => e.target.checked ? selected.add(c.siren) : selected.delete(c.siren)); renderList(); };
+
+$('#tbody').addEventListener('change', async (e) => {
+  const tr = e.target.closest('tr'); if (!tr) return;
+  const siren = tr.dataset.s;
+  if (e.target.classList.contains('sel')) { e.target.checked ? selected.add(siren) : selected.delete(siren); $('#listCount').textContent = `${filtered().length} affichées · ${selected.size} sélectionnées`; return; }
+  const f = e.target.dataset.f; if (!f) return;
+  const c = await api('/api/company', { siren, [f]: e.target.value });
+  Object.assign(S.companies.find((x) => x.siren === siren), c);
+  renderList();
+});
+$('#tbody').addEventListener('click', async (e) => {
+  if (e.target.dataset.a !== 'find') return;
+  const tr = e.target.closest('tr'); const siren = tr.dataset.s;
+  const site = tr.querySelector('[data-f=site]').value.trim();
+  if (!site) { toast('Colle d’abord l’adresse du site dans la colonne Site.'); return; }
+  e.target.textContent = '…';
+  try {
+    const r = await api('/api/find-email', { siren, site });
+    Object.assign(S.companies.find((x) => x.siren === siren), r.company);
+    toast(r.emails.length ? `Trouvé : ${r.emails.slice(0, 3).join(', ')}` : 'Aucun e-mail trouvé sur ce site.');
+  } catch (err) { toast(err.message); }
+  renderList();
+});
+$('#btnFindAll').onclick = async (e) => {
+  const todo = S.companies.filter((c) => c.site && !c.email);
+  if (!todo.length) { toast('Aucune entreprise avec un site et sans e-mail.'); return; }
+  e.target.disabled = true; let n = 0, ok = 0;
+  for (const c of todo) {
+    e.target.textContent = `✉ ${++n}/${todo.length}…`;
+    try { const r = await api('/api/find-email', { siren: c.siren }); Object.assign(c, r.company); if (r.emails.length) ok++; } catch {}
+  }
+  e.target.disabled = false; e.target.textContent = '✉ Trouver les e-mails (sites renseignés)';
+  toast(`${ok} e-mails trouvés sur ${todo.length} sites.`); renderList();
+};
+$('#btnDelete').onclick = async () => {
+  if (!selected.size) return toast('Rien de sélectionné.');
+  if (!confirm(`Supprimer ${selected.size} entreprises de la liste ?`)) return;
+  await api('/api/companies/delete', { sirens: [...selected] }); selected.clear(); await load();
+};
+$('#btnIgnore').onclick = async () => {
+  if (!selected.size) return toast('Rien de sélectionné.');
+  for (const siren of selected) { const c = await api('/api/company', { siren, statut: 'ignore' }); Object.assign(S.companies.find((x) => x.siren === siren), c); }
+  selected.clear(); renderList();
+};
+
+// ---------- config & modèle
+function fillConfig() {
+  $$('[data-c]').forEach((i) => {
+    const k = i.dataset.c;
+    if (k === 'smtpPass') { i.value = ''; i.placeholder = S.config.hasPass ? '•••••••• (enregistré)' : 'xxxx xxxx xxxx xxxx'; return; }
+    if (i.type === 'checkbox') i.checked = !!S.config[k]; else i.value = S.config[k] ?? '';
+  });
+}
+function readConfig() {
+  const o = {};
+  $$('[data-c]').forEach((i) => { o[i.dataset.c] = i.type === 'checkbox' ? i.checked : i.value; });
+  return o;
+}
+async function saveConfig(quiet) {
+  S.config = await api('/api/config', readConfig()); fillConfig();
+  if (!quiet) { $('#cfgMsg').textContent = '✓ Enregistré'; setTimeout(() => $('#cfgMsg').textContent = '', 2000); }
+}
+$('#btnSaveCfg').onclick = () => saveConfig().catch((e) => toast(e.message));
+$$('[data-c]').forEach((i) => { if (i.dataset.c !== 'smtpPass') i.addEventListener('change', () => saveConfig(true).then(refreshPreview)); });
+$('#btnTest').onclick = async (e) => {
+  e.target.disabled = true; $('#cfgMsg').textContent = 'Envoi…';
+  try {
+    await saveConfig(true); await saveTemplate();
+    const r = await api('/api/test-smtp', { siren: $('#previewCompany').value });
+    $('#cfgMsg').innerHTML = `<span class="okc">✓ Mail de test envoyé à ${esc(r.to)}</span>`;
+  } catch (err) { $('#cfgMsg').innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+  e.target.disabled = false;
+};
+
+let tplTimer;
+async function saveTemplate() { await api('/api/template', { subject: $('#tplSubject').value, body: $('#tplBody').value }); }
+['#tplSubject', '#tplBody'].forEach((s) => $(s).addEventListener('input', () => { clearTimeout(tplTimer); tplTimer = setTimeout(() => saveTemplate().then(refreshPreview), 400); }));
+let lastFocus = $('#tplBody');
+['#tplSubject', '#tplBody'].forEach((s) => $(s).addEventListener('focus', (e) => lastFocus = e.target));
+$$('.vars code').forEach((c) => c.onclick = () => {
+  const el = lastFocus; const pos = el.selectionStart ?? el.value.length;
+  el.value = el.value.slice(0, pos) + c.textContent + el.value.slice(el.selectionEnd ?? pos);
+  el.focus(); el.dispatchEvent(new Event('input'));
+});
+
+async function refreshPreview() {
+  const sel = $('#previewCompany'); const cur = sel.value;
+  const opts = S.companies.slice().sort((a, b) => a.nomAffiche.localeCompare(b.nomAffiche)).slice(0, 500);
+  sel.innerHTML = '<option value="">Exemple fictif (Studio Exemple, Lyon)</option>' + opts.map((c) => `<option value="${c.siren}" ${c.siren === cur ? 'selected' : ''}>${esc(c.nomAffiche)} — ${esc(c.ville)}</option>`).join('');
+  const p = await api('/api/preview', { siren: sel.value });
+  $('#prevSubject').textContent = 'Objet : ' + p.subject;
+  $('#prevBody').textContent = p.body + (STATIC ? '\n\n📎 Pense à joindre ton CV dans Gmail' : S.cv ? `\n\n📎 ${S.cv.name}` : '\n\n⚠ Aucun CV joint');
+}
+$('#previewCompany').onchange = refreshPreview;
+
+$('#cvFile').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 10e6) return toast('CV trop lourd (10 Mo max).');
+  const data = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.readAsDataURL(f); });
+  try { S.cv = await api('/api/cv', { name: f.name, data }); $('#cvInfo').textContent = `✓ ${S.cv.name} (${Math.round(S.cv.size / 1024)} Ko)`; refreshPreview(); }
+  catch (err) { toast(err.message); }
+};
+
+// ---------- envoi
+function sendable() { return [...selected].map((s) => S.companies.find((c) => c.siren === s)).filter((c) => c && c.email && c.statut !== 'envoye'); }
+function renderSendSummary() {
+  const ok = sendable();
+  const noMail = [...selected].filter((s) => { const c = S.companies.find((x) => x.siren === s); return c && !c.email; }).length;
+  $('#sendSummary').innerHTML = `<b>${ok.length}</b> entreprises prêtes à recevoir ta candidature`
+    + (noMail ? ` <span class="muted">(${noMail} sélectionnées sans e-mail seront ignorées)</span>` : '')
+    + `<br><span class="muted">CV : ${S.cv ? esc(S.cv.name) : '<span class="err">manquant</span>'} · Compte : ${esc(S.config.smtpUser || 'non configuré')} · Déjà envoyés aujourd'hui : ${S.sentToday ?? 0}/${S.config.dailyMax}</span>`
+    + (ok.length ? `<br><span class="muted">Durée estimée : ~${Math.ceil(ok.length * S.config.delaySec / 60)} min (garde cette page et le serveur ouverts).</span>` : '<br><span class="muted">Sélectionne des entreprises dans l’onglet 2.</span>');
+}
+$('#btnSend').onclick = async () => {
+  const ok = sendable();
+  if (!ok.length) return toast('Sélectionne des entreprises avec un e-mail dans l’onglet 2.');
+  if (!confirm(`Envoyer ta candidature à ${ok.length} entreprise(s) ?\n\nExemples : ${ok.slice(0, 5).map((c) => c.nomAffiche + ' <' + c.email + '>').join('\n')}`)) return;
+  try { await saveConfig(true); await api('/api/send', { sirens: ok.map((c) => c.siren) }); poll(); } catch (e) { toast(e.message); }
+};
+$('#btnStopSend').onclick = () => api('/api/send/stop', {});
+function renderSender(s, today) {
+  S.sentToday = today;
+  $('#btnSend').disabled = s.running; $('#btnStopSend').disabled = !s.running;
+  const show = s.running || s.done > 0 || s.error;
+  $('#sendBox').style.display = show ? '' : 'none';
+  $('#sendBar').style.width = s.total ? (100 * s.done / s.total) + '%' : '0';
+  const wait = s.nextAt ? ` Prochain envoi dans ${Math.max(0, Math.round((s.nextAt - Date.now()) / 1000))} s.` : '';
+  $('#sendText').innerHTML = (s.running ? `Envoi en cours… ${s.done}/${s.total}${s.current ? ' — ' + esc(s.current) : ''}.${wait}` : `Terminé : ${s.done}/${s.total}.`)
+    + (s.error ? ` <span class="err">${esc(s.error)}</span>` : '');
+}
+
+$('#btnExport').addEventListener('click', (e) => {
+  if (!STATIC) return;
+  e.preventDefault();
+  const url = URL.createObjectURL(new Blob([Core.toCsv(Object.values(L.companies))], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'entreprises.csv'; a.click(); URL.revokeObjectURL(url);
+});
+detectMode().then(load).then(() => poll());
+</script>
+</body>
+</html>
