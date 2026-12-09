@@ -227,6 +227,8 @@ const server = http.createServer(async (req, res) => {
         if (!(k in body)) continue;
         if (k === 'smtpPass' && !body[k]) continue; // champ vide = on garde l'ancien
         db.config[k] = typeof DEFAULT_CONFIG[k] === 'number' ? Number(body[k]) : typeof DEFAULT_CONFIG[k] === 'boolean' ? !!body[k] : String(body[k]).trim();
+        // Google affiche le mot de passe d'application en 4 blocs séparés par des espaces : on les retire
+        if (k === 'smtpPass' || k === 'smtpUser') db.config[k] = db.config[k].replace(/\s+/g, '');
       }
       save();
       return send(res, 200, publicConfig());
@@ -255,7 +257,14 @@ const server = http.createServer(async (req, res) => {
       const c = db.companies[body.siren] || { nomAffiche: 'Studio Exemple', ville: 'Lyon', activite: 'Design', note: '' };
       const mail = buildMail(c, db.config.smtpUser);
       mail.subject = '[TEST] ' + mail.subject;
-      await transporter().sendMail(mail);
+      try {
+        await transporter().sendMail(mail);
+      } catch (e) {
+        if (/535|BadCredentials|Invalid login/i.test(e.message)) {
+          return send(res, 400, { error: 'Gmail refuse la connexion : utilise un mot de passe d’application (16 lettres, créé sur myaccount.google.com/apppasswords), pas ton mot de passe Gmail habituel. La validation en deux étapes doit être activée.' });
+        }
+        throw e;
+      }
       db.sentLog.push({ date: new Date().toISOString(), to: db.config.smtpUser, ok: true, test: true });
       save();
       return send(res, 200, { ok: true, to: db.config.smtpUser });
