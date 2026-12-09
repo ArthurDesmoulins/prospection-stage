@@ -112,7 +112,7 @@
 
 <!-- ============================ LISTE -->
 <section id="list">
-  <div class="notice srv-only">L'annuaire officiel ne donne pas les e-mails. Pour chaque entreprise : <b>🔎 Chercher</b> ouvre une recherche Google ; colle le site dans la colonne Site puis clique <b>✉ Trouver</b> pour récupérer automatiquement l'e-mail de contact sur le site. Tu peux aussi taper l'e-mail directement.</div>
+  <div class="notice srv-only"><b>🌐 Trouver sites + e-mails</b> devine l'adresse du site de chaque entreprise à partir de son nom, vérifie que c'est bien elle (SIREN dans les mentions légales, ou nom), puis récupère l'e-mail. Ça agit sur la sélection, ou sur toute la liste si rien n'est coché. Pour les autres : <b>🔎 Chercher</b> ouvre une recherche Google ; colle le site dans la colonne Site puis clique <b>✉ Trouver</b> pour récupérer automatiquement l'e-mail de contact sur le site. Tu peux aussi taper l'e-mail directement.</div>
   <div class="notice static-only">L'annuaire officiel ne donne pas les e-mails. Pour chaque entreprise : <b>🔎 Chercher</b> ouvre une recherche Google ; trouve l'e-mail de contact sur son site et colle-le dans la colonne E-mail.</div>
   <div class="toolbar">
     <input type="text" id="filterText" placeholder="Filtrer (nom, ville, activité…)">
@@ -128,15 +128,19 @@
       <option value="with">Avec e-mail</option>
       <option value="without">Sans e-mail</option>
       <option value="site_noemail">Site renseigné, sans e-mail</option>
+      <option value="site_notfound">Site non trouvé automatiquement</option>
     </select>
     <select id="filterKw"><option value="">Tous les mots-clés</option></select>
     <span class="muted" id="listCount"></span>
     <span style="flex:1"></span>
+    <button class="b p srv-only" id="btnFindSites">🌐 Trouver sites + e-mails</button>
+    <button class="b d srv-only" id="btnStopSites" style="display:none">Arrêter</button>
     <button class="b srv-only" id="btnFindAll">✉ Trouver les e-mails (sites renseignés)</button>
     <button class="b" id="btnIgnore">Ignorer la sélection</button>
     <button class="b d" id="btnDelete">Supprimer la sélection</button>
     <a class="b" href="/api/export" id="btnExport" style="text-decoration:none;color:inherit;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:#fff" download="entreprises.csv">Exporter CSV</a>
   </div>
+  <div id="siteJobText" class="muted srv-only" style="margin:-4px 0 10px"></div>
   <table>
     <thead><tr>
       <th style="width:28px"><input type="checkbox" id="selAll" title="Tout sélectionner (page filtrée)"></th>
@@ -363,8 +367,8 @@ let pollTimer = null;
 async function poll() {
   clearTimeout(pollTimer);
   const st = await api('/api/status');
-  renderJob(st.job); renderSender(st.sender, st.sentToday);
-  if (st.job.running || st.sender.running) {
+  renderJob(st.job); renderSender(st.sender, st.sentToday); renderSiteJob(st.siteJob);
+  if (st.job.running || st.sender.running || (st.siteJob && st.siteJob.running)) {
     // rafraîchir la liste périodiquement
     const s2 = await api('/api/state'); S.companies = s2.companies; renderKwFilter(); renderList();
     pollTimer = setTimeout(poll, 1500);
@@ -392,6 +396,7 @@ function companyMatches(c) {
   if (em === 'with' && !c.email) return false;
   if (em === 'without' && c.email) return false;
   if (em === 'site_noemail' && (!c.site || c.email)) return false;
+  if (em === 'site_notfound' && !(c.siteCherche && !c.site)) return false;
   const kw = $('#filterKw').value; if (kw && !c.motsCles.includes(kw)) return false;
   return true;
 }
@@ -416,7 +421,7 @@ function renderList() {
       <td><b>${esc(c.nomAffiche)}</b><div class="sub">${esc(c.nom)} · SIREN ${c.siren}</div></td>
       <td>${esc(c.ville)}<div class="sub">${esc(c.cp)}</div></td>
       <td>${esc(c.activite)}<div class="sub">${esc(c.motsCles.join(', '))}</div></td>
-      <td><input type="text" data-f="site" value="${esc(c.site)}" placeholder="site.fr"></td>
+      <td><input type="text" data-f="site" value="${esc(c.site)}" placeholder="site.fr">${c.site && c.siteVerif ? `<div class="sub">${c.siteVerif === 'siren' ? '✓ vérifié par SIREN' : '≈ vérifié par le nom'}</div>` : !c.site && c.siteCherche ? '<div class="sub">non trouvé automatiquement</div>' : ''}</td>
       <td><input type="email" data-f="email" value="${esc(c.email)}" placeholder="contact@…"></td>
       <td><input type="text" data-f="note" value="${esc(c.note)}" placeholder="Phrase perso (optionnel)"></td>
       <td><span class="pill ${c.statut}" title="${esc(c.erreur || c.envoiDate || '')}">${STATUT[c.statut] || c.statut}</span></td>
@@ -470,6 +475,20 @@ $('#btnFindAll').onclick = async (e) => {
   e.target.disabled = false; e.target.textContent = '✉ Trouver les e-mails (sites renseignés)';
   toast(`${ok} e-mails trouvés sur ${todo.length} sites.`); renderList();
 };
+function renderSiteJob(j) {
+  if (!j) return;
+  $('#btnFindSites').disabled = j.running; $('#btnStopSites').style.display = j.running ? '' : 'none';
+  if (!j.total) { $('#siteJobText').textContent = ''; return; }
+  $('#siteJobText').textContent = (j.running ? `Recherche des sites… ${j.done}/${j.total}${j.current ? ' — ' + j.current : ''}. ` : `Recherche des sites terminée (${j.done}/${j.total}). `)
+    + `${j.sites} sites trouvés (dont ${j.siren} vérifiés par SIREN), ${j.emails} e-mails récupérés.`;
+}
+$('#btnFindSites').onclick = async () => {
+  try {
+    const r = await api('/api/find-sites', { sirens: [...selected] });
+    toast(`Recherche lancée sur ${r.count} entreprises (environ ${Math.ceil(r.count * 4 / 60)} min max).`); poll();
+  } catch (e) { toast(e.message); }
+};
+$('#btnStopSites').onclick = () => api('/api/find-sites/stop', {});
 $('#btnDelete').onclick = async () => {
   if (!selected.size) return toast('Rien de sélectionné.');
   if (!confirm(`Supprimer ${selected.size} entreprises de la liste ?`)) return;

@@ -8,7 +8,7 @@ const path = require('node:path');
 const nodemailer = require('nodemailer');
 
 const PORT = Number(process.env.PORT) || 3456;
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const PUBLIC_DIR = path.join(__dirname, 'docs');
 const Core = require('./docs/core.js');
@@ -81,6 +81,139 @@ async function findEmails(site) {
   // tri : même domaine que le site d'abord, puis contact@/hello@…, puis fréquence
   const score = (e) => (e.endsWith('@' + host) ? 100 : 0) + (/^(contact|hello|bonjour|info|studio|agence|rh|jobs|recrutement)@/.test(e) ? 10 : 0) + found.get(e);
   return [...found.keys()].sort((a, b) => score(b) - score(a));
+}
+
+// ---------------------------------------------------------------- recherche automatique du site web
+// On devine des adresses à partir du nom (nom.fr, nom.com, nom-avec-tirets.fr…), puis on vérifie
+// que le site appartient bien à l'entreprise : SIREN présent (mentions légales) ou nom distinctif présent.
+const dns = require('node:dns').promises;
+
+const LEGAL = new Set(['sas', 'sasu', 'sarl', 'eurl', 'sa', 'sci', 'snc', 'scop', 'selarl']);
+const STOP = new Set(['et', 'de', 'la', 'le', 'les', 'l', 'd', 'du', 'des', 'en', 'a', 'au', 'aux', 'the', 'and']);
+// mots trop courants : un nom composé uniquement de ces mots ne suffit pas à prouver que le site est le bon
+const GENERIC = new Set(['agence', 'studio', 'studios', 'creation', 'creations', 'graphique', 'graphiques', 'graphisme', 'graphiste', 'design', 'designer',
+  'web', 'webdesign', 'video', 'videos', 'production', 'productions', 'prod', 'communication', 'com', 'digital', 'digitale', 'numerique', 'media', 'medias',
+  'groupe', 'group', 'conseil', 'conseils', 'developpement', 'dev', 'montage', 'atelier', 'societe', 'soc', 'ste', 'france', 'services', 'service',
+  'solutions', 'audiovisuel', 'audiovisuelle', 'motion', 'films', 'film', 'image', 'images', 'visuel', 'visuelle', 'marketing', 'internet', 'site', 'sites',
+  'informatique', 'edition', 'editions', 'publicite', 'pub', 'creative', 'creatif', 'concept', 'compagnie', 'cie', 'international', 'applicat', 'application',
+  'votre', 'notre', 'vos', 'nos', 'mon', 'ma', 'mes', 'pour', 'tous', 'tout', 'toutes', 'pro', 'plus', 'net', 'online', 'expert', 'experts', 'expansion',
+  'corp', 'operator', 'sigle', 'regionale', 'regional', 'formation', 'metiers', 'impression', 'interactive', 'interactivite', 'realisations', 'realisation',
+  'agency', 'creations', 'nouvelle', 'nouveau', 'grand', 'sud', 'nord', 'est', 'ouest', 'paris', 'lyon']);
+const PARKED = /domaine est (a|à) vendre|domain (is )?for sale|buy this domain|sedo|parkingcrew|this domain (has been|is) (registered|parked)|site en construction|under construction|nom de domaine.{0,40}(disponible|réservé)|hostinger.{0,40}parked/i;
+
+const nameTokens = (s) => Core.norm(s).split(' ').filter((t) => t && !LEGAL.has(t) && !STOP.has(t));
+const isDistinct = (x) => !GENERIC.has(x) && x.length >= 4;
+
+// Tous les « noms » possibles d'une entreprise : nom affiché, raison sociale, enseigne, et chaque morceau des noms à rallonge
+function companyNames(c) {
+  const raw = [c.nomAffiche, (c.nom || '').replace(/\s*\([^)]*\)\s*$/, ''), (/\(([^)]+)\)\s*$/.exec(c.nom || '') || [])[1]].filter(Boolean);
+  const out = new Set(raw);
+  for (const n of raw) for (const part of n.split(/\s+[-–|\/]\s+|\s*\/\s*|\bsigle\b/i)) if (part.trim().length >= 3) out.add(part.trim());
+  return [...out];
+}
+
+function siteCandidates(c) {
+  const slugs = [];
+  for (const n of companyNames(c)) {
+    const t = nameTokens(n);
+    if (!t.length) continue;
+    slugs.push(t.join(''), t.join('-'));
+    const distinct = t.filter(isDistinct);
+    if (distinct.length && t.length > 1) slugs.push(distinct.join(''), distinct.join('-'));
+  }
+  const uniq = [...new Set(slugs)].filter((s) => s.length >= 3 && s.length <= 63 && !GENERIC.has(s));
+  const hosts = [];
+  for (const s of uniq) for (const tld of ['fr', 'com']) hosts.push(s + '.' + tld);
+  return [...new Set(hosts)].slice(0, 16);
+}
+
+async function fetchPage(url) {
+  try {
+    const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'Mozilla/5.0 (prospection-stage-local)' } });
+    if (!res.ok) return null;
+    return { url: res.url, html: (await res.text()).slice(0, 1_500_000) };
+  } catch { return null; }
+}
+
+// 'siren' = le numéro SIREN apparaît (preuve forte) ; 'nom' = le nom complet, avec un mot distinctif, apparaît dans le texte
+function verifyText(html, c, host) {
+  const flat = html.replace(/&nbsp;|&#160;/g, '').replace(/[\s.  -]/g, '');
+  if (c.siren && flat.includes(c.siren)) return 'siren';
+  if (PARKED.test(html)) return null;
+  const text = ' ' + Core.norm(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')) + ' ';
+  for (const n of companyNames(c)) {
+    const t = nameTokens(n);
+    if (!(t.some(isDistinct) && t.join('').length >= 5 && text.includes(' ' + t.join(' ') + ' '))) continue;
+    // nom d'un seul mot : trop risqué, sauf si l'adresse du site est exactement ce mot (keopz.fr pour « Keopz »)
+    if (t.length === 1 && (host || '').replace(/^www./, '').split('.')[0] !== t[0]) continue;
+    return 'nom';
+  }
+  return null;
+}
+
+// liens vers les mentions légales / CGU trouvés sur la page d'accueil, + chemins habituels
+function legalLinks(html, origin) {
+  const links = new Set();
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi)) {
+    if (!/mention|l[ée]gal|cgu|cgv|conditions|imprint/i.test(m[1] + ' ' + m[2])) continue;
+    try { const u = new URL(m[1], origin); if (u.origin === origin) links.add(u.href); } catch {}
+  }
+  for (const p of ['/mentions-legales', '/mentions-legales/', '/mentions']) links.add(origin + p);
+  return [...links].slice(0, 5);
+}
+
+async function findSite(c) {
+  for (const host of siteCandidates(c)) {
+    let ok = false;
+    try { await dns.lookup(host); ok = true; } catch { try { await dns.lookup('www.' + host); ok = true; } catch {} }
+    if (!ok) continue;
+    const home = (await fetchPage('https://' + host)) || (await fetchPage('https://www.' + host)) || (await fetchPage('http://' + host));
+    if (!home) continue;
+    const origin = new URL(home.url).origin;
+    const finalHost = new URL(home.url).hostname;
+    let proof = verifyText(home.html, c, finalHost);
+    if (proof !== 'siren') {
+      for (const url of legalLinks(home.html, origin)) {
+        const page = await fetchPage(url);
+        if (!page) continue;
+        const v = verifyText(page.html, c, finalHost);
+        if (v === 'siren') { proof = 'siren'; break; }
+        proof = proof || v;
+      }
+    }
+    if (proof) return { site: origin.replace(/^https?:\/\//, '').replace(/^www\./, ''), proof };
+  }
+  return null;
+}
+
+const siteJob = { running: false, stop: false, total: 0, done: 0, sites: 0, siren: 0, emails: 0, current: '' };
+
+async function runFindSites(sirens) {
+  Object.assign(siteJob, { running: true, stop: false, total: sirens.length, done: 0, sites: 0, siren: 0, emails: 0, current: '' });
+  const queue = [...sirens];
+  async function worker() {
+    while (queue.length && !siteJob.stop) {
+      const c = db.companies[queue.shift()];
+      if (!c) { siteJob.done++; continue; }
+      siteJob.current = c.nomAffiche;
+      try {
+        const r = await findSite(c);
+        c.siteCherche = true;
+        if (r) {
+          c.site = r.site; c.siteVerif = r.proof; siteJob.sites++;
+          if (r.proof === 'siren') siteJob.siren++;
+          if (!c.email) {
+            const emails = await findEmails(c.site);
+            if (emails.length) { c.email = emails[0]; siteJob.emails++; }
+          }
+        }
+      } catch {}
+      siteJob.done++;
+      save();
+    }
+  }
+  try { await Promise.all([worker(), worker(), worker(), worker()]); }
+  finally { siteJob.running = false; siteJob.current = ''; save(); }
 }
 
 // ---------------------------------------------------------------- envoi
@@ -182,10 +315,10 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/state' && req.method === 'GET') {
       return send(res, 200, {
         companies: Object.values(db.companies), config: publicConfig(), template: db.template,
-        cv: db.cv ? { name: db.cv.name, size: db.cv.size } : null, job, sender: { ...sender }, sentToday: sentToday(),
+        cv: db.cv ? { name: db.cv.name, size: db.cv.size } : null, job, sender: { ...sender }, siteJob, sentToday: sentToday(),
       });
     }
-    if (p === '/api/status' && req.method === 'GET') return send(res, 200, { job, sender, sentToday: sentToday() });
+    if (p === '/api/status' && req.method === 'GET') return send(res, 200, { job, sender, siteJob, sentToday: sentToday() });
 
     if (req.method !== 'POST') return send(res, 404, { error: 'Introuvable' });
     const body = await readJson(req);
@@ -222,6 +355,15 @@ const server = http.createServer(async (req, res) => {
       save();
       return send(res, 200, { emails, company: c });
     }
+    if (p === '/api/find-sites') {
+      if (siteJob.running) return send(res, 409, { error: 'Une recherche de sites est déjà en cours.' });
+      const pool = (body.sirens && body.sirens.length ? body.sirens : Object.keys(db.companies))
+        .filter((s) => db.companies[s] && !db.companies[s].site && (body.retry || !db.companies[s].siteCherche));
+      if (!pool.length) return send(res, 400, { error: 'Aucune entreprise sans site à traiter (déjà toutes essayées).' });
+      runFindSites(pool);
+      return send(res, 200, { ok: true, count: pool.length });
+    }
+    if (p === '/api/find-sites/stop') { siteJob.stop = true; return send(res, 200, { ok: true }); }
     if (p === '/api/config') {
       for (const k of Object.keys(DEFAULT_CONFIG)) {
         if (!(k in body)) continue;
